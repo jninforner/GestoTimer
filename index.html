@@ -101,6 +101,11 @@ button.gesto-handle svg{width:22px;height:22px;fill:none;stroke:currentColor;str
 .gesto-dragging{position:relative;z-index:5;background:var(--surface);box-shadow:0 8px 22px rgba(0,0,0,.2);border-radius:10px;opacity:.97}
 .gesto-dragging button.gesto-handle,html.gesto-sorting,html.gesto-sorting *{cursor:grabbing !important}
 html.gesto-sorting{-webkit-user-select:none;user-select:none}
+/* Botó «±» dels camps que poden ser negatius (shared/decimal.js, data-signed): el teclat numèric no té el signe menys. */
+.gesto-signed{position:relative;display:block;min-width:0}
+.gesto-signed>input{width:100%;padding-right:48px !important}
+.gesto-sign{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:38px;height:calc(100% - 8px);max-height:38px;min-height:0;padding:0;margin:0;border:1px solid var(--border);border-radius:8px;background:var(--soft);color:var(--tx);font:inherit;font-size:20px;line-height:1;cursor:pointer}
+.gesto-sign:disabled{opacity:.4;cursor:default}
 
 /* ===== GestoTimer: només el que és propi. Colors, tipografia, botons, camps i targetes són de
    shared/colors.css i shared/base.css (comuns amb les altres apps Gesto). ===== */
@@ -345,7 +350,42 @@ gestoBrand();
     });
     native.set.call(input, toComma(current));
     check(input);
+    if (input.hasAttribute('data-signed')) addSign(input);
   }
+
+  // Camps que poden ser negatius (data-signed; ex. devolucions als albarans): el teclat numèric de l'iPad i de l'iPhone
+  // no té el signe menys, així que el camp porta a la dreta un botó «±» que canvia el signe (Gestorant 0.70.0, Joan).
+  function addSign(input) {
+    if (input.parentElement?.classList.contains('gesto-signed')) return;
+    const box = document.createElement('span');
+    box.className = 'gesto-signed';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'gesto-sign';
+    button.tabIndex = -1;
+    button.textContent = '±';
+    button.title = 'Canvia el signe (positiu o negatiu)';
+    button.setAttribute('aria-label', button.title);
+    button.disabled = input.disabled;
+    input.before(box);
+    box.append(input, button);
+  }
+  // El botó no treu el cursor del camp (el teclat no es tanca).
+  document.addEventListener('pointerdown', event => { if (event.target.closest?.('.gesto-sign')) event.preventDefault(); }, true);
+  document.addEventListener('mousedown', event => { if (event.target.closest?.('.gesto-sign')) event.preventDefault(); }, true);
+  document.addEventListener('click', event => {
+    const button = event.target.closest?.('.gesto-sign');
+    const input = button?.parentElement?.querySelector('input');
+    if (!input) return;
+    event.preventDefault();
+    if (input.disabled || input.readOnly) return;
+    const text = native.get.call(input).trim();
+    if (document.activeElement !== input) input.focus();
+    native.set.call(input, text.startsWith('-') ? text.slice(1) : '-' + text);
+    check(input);
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+    input.dispatchEvent(new Event('change', {bubbles:true}));
+  }, true);
 
   function scan(root) {
     if (root.matches?.('input[type=number]')) convert(root);
